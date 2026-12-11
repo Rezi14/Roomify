@@ -57,9 +57,16 @@
 
                     {{-- Input Upload Foto --}}
                     <div class="mb-3">
-                        <label for="foto" class="form-label">Foto Kamar</label>
+                        <label for="foto" class="form-label">Foto Utama Kamar</label>
                         <input type="file" class="form-control" id="foto" name="foto" accept="image/*">
                         <div class="form-text">Format: JPG, JPEG, PNG. Maksimal 2MB.</div>
+                    </div>
+
+                    {{-- Input Upload Galeri Multi-Foto --}}
+                    <div class="mb-3">
+                        <label for="fotos" class="form-label">Galeri Foto Tambahan (Opsional)</label>
+                        <input type="file" class="form-control" id="fotos" name="fotos[]" accept="image/*" multiple>
+                        <div class="form-text">Anda dapat memilih lebih dari satu foto sekaligus (maks. 2MB per foto).</div>
                     </div>
 
                     <button type="submit" class="btn btn-primary">

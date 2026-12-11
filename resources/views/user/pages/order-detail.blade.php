@@ -117,6 +117,12 @@
                                     {{ \Carbon\Carbon::parse($pemesanan->check_in_date)->diffInDays(\Carbon\Carbon::parse($pemesanan->check_out_date)) }}
                                     Malam</span>
                             </div>
+                            @if ((float) $pemesanan->diskon > 0)
+                                <div class="d-flex justify-content-between mb-2 text-success">
+                                    <span>Diskon Voucher {{ $pemesanan->voucher ? '(' . $pemesanan->voucher->kode . ')' : '' }}</span>
+                                    <span>- Rp {{ number_format((float) $pemesanan->diskon, 0, ',', '.') }}</span>
+                                </div>
+                            @endif
                             <div class="d-flex justify-content-between align-items-center">
                                 <span class="fw-bold fs-5">Total Bayar</span>
                                 <span class="fw-bold fs-4 text-success">Rp
@@ -133,14 +139,56 @@
                                     class="btn btn-primary fw-bold px-4 py-2">
                                     <i class="fas fa-wallet me-2"></i> Lanjutkan Pembayaran
                                 </a>
-                            @elseif(in_array($pemesanan->status_pemesanan, ['confirmed', 'checked_in', 'paid']))
+                            @elseif(in_array($pemesanan->status_pemesanan, ['confirmed', 'checked_in', 'paid', 'checked_out']))
+                                <a href="{{ route('booking.invoice', $pemesanan->id_pemesanan) }}"
+                                    class="btn btn-primary px-4 py-2" target="_blank">
+                                    <i class="fas fa-file-invoice me-2"></i> E-Ticket / Invoice
+                                </a>
                                 <button class="btn btn-outline-secondary px-4 py-2" onclick="window.print()">
-                                    <i class="fas fa-print me-2"></i> Cetak Bukti
+                                    <i class="fas fa-print me-2"></i> Cetak Halaman
                                 </button>
                             @endif
                         </div>
                     </div>
                 </div>
+
+                {{-- Bagian Ulasan & Rating (Hanya setelah selesai menginap) --}}
+                @if (in_array($pemesanan->status_pemesanan, ['paid', 'checked_out']))
+                    <div class="card border-0 shadow-sm mt-4">
+                        <div class="card-body p-4">
+                            <h5 class="fw-bold mb-3">Ulasan &amp; Rating Anda</h5>
+                            @if ($pemesanan->review)
+                                <div class="alert alert-light border mb-0">
+                                    <div class="fw-bold text-warning mb-1">
+                                        {{ str_repeat('★', $pemesanan->review->rating) }}{{ str_repeat('☆', 5 - $pemesanan->review->rating) }}
+                                        <span class="text-dark ms-1">({{ $pemesanan->review->rating }}/5)</span>
+                                    </div>
+                                    <p class="mb-0">{{ $pemesanan->review->komentar ?: 'Tidak ada komentar tambahan.' }}</p>
+                                </div>
+                            @else
+                                <form action="{{ route('booking.review.store', $pemesanan->id_pemesanan) }}" method="POST">
+                                    @csrf
+                                    <div class="mb-3">
+                                        <label for="rating" class="form-label fw-semibold">Rating (1-5)</label>
+                                        <select name="rating" id="rating" class="form-select" required>
+                                            <option value="5">★★★★★ (5 - Sangat Memuaskan)</option>
+                                            <option value="4">★★★★☆ (4 - Memuaskan)</option>
+                                            <option value="3">★★★☆☆ (3 - Cukup)</option>
+                                            <option value="2">★★☆☆☆ (2 - Kurang)</option>
+                                            <option value="1">★☆☆☆☆ (1 - Buruk)</option>
+                                        </select>
+                                    </div>
+                                    <div class="mb-3">
+                                        <label for="komentar" class="form-label fw-semibold">Komentar (Opsional)</label>
+                                        <textarea name="komentar" id="komentar" rows="3" class="form-control"
+                                            placeholder="Bagikan pengalaman menginap Anda..."></textarea>
+                                    </div>
+                                    <button type="submit" class="btn btn-success">Kirim Ulasan</button>
+                                </form>
+                            @endif
+                        </div>
+                    </div>
+                @endif
 
             </div>
         </div>

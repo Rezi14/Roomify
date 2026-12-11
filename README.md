@@ -1,59 +1,115 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Roomify — Sistem Manajemen & Pemesanan Kamar Hotel
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+**Roomify** adalah aplikasi web pemesanan dan manajemen kamar hotel berbasis **Laravel 12** yang menyediakan antarmuka lengkap untuk **Pelanggan** (pencarian kamar, filter ketersediaan tanggal, pemesanan dengan fasilitas tambahan & kode voucher, e-ticket/invoice, ulasan kamar, dan pembayaran) serta **Admin & Resepsionis** (analitik pendapatan, kalender okupansi, manajemen kamar/galeri, voucher promo, inbox kontak, check-in/check-out, export laporan CSV, dan audit log).
 
-## About Laravel
+---
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+## Fitur Utama
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+### Pelanggan (User)
+- **Pencarian & Filter Kamar**: Filter berdasarkan tanggal check-in/check-out (cek ketersediaan anti-overlap), tipe kamar, rentang harga, fasilitas dasar, serta informasi galeri foto & rating ulasan.
+- **Pemesanan Kamar & Kode Promo**: Kalkulasi otomatis durasi menginap, biaya kamar, kuantitas fasilitas tambahan fleksibel, dan validasi kode voucher promo (`percentage` maupun `fixed`) dengan validasi kapasitas tamu di sisi server.
+- **Pembayaran & Batas Waktu Otomatis**: Halaman pembayaran QRIS dengan countdown timer (default 10 menit), polling status otomatis, pembatalan mandiri, dan arsitektur pembayaran siap integrasi **Midtrans** (tabel `payments` + endpoint webhook SHA-512).
+- **E-Ticket / Invoice & Notifikasi Email**: Halaman invoice siap cetak/PDF (`/pesanan/{id}/invoice`) dan notifikasi email otomatis saat pembayaran dikonfirmasi.
+- **Rating & Ulasan Kamar**: Tamu yang telah menyelesaikan menginap (`paid`/`checked_out`) dapat memberikan rating (1–5) dan komentar satu kali per pesanan.
+- **Form Kontak**: Pesan kontak tersimpan ke database (`contact_messages`) dan dapat ditindaklanjuti admin melalui Inbox.
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+### Panel Admin & Resepsionis
+- **Dashboard Analitik & Export CSV**: Ringkasan total kamar, tingkat okupansi hari ini, pendapatan bulan ini, grafik pendapatan 6 bulan terakhir (Chart.js), jumlah pesan belum dibaca, dan export laporan transaksi ke CSV (`/admin/laporan/export`).
+- **Kalender Okupansi (Timeline 14 Hari)**: Tampilan jadwal keterisian per nomor kamar dengan navigasi periode (`/admin/kalender`).
+- **Manajemen Pemesanan & Riwayat**: Pencarian, filter status, pagination, tambah pemesanan (pelanggan lama/baru), konfirmasi, check-in, dan check-out.
+- **CRUD Master Data**: `Tipe Kamar` (termasuk galeri multi-foto), `Kamar`, `Fasilitas`, `Voucher Promo`, `Inbox Kontak`, dan `Pengguna`.
+- **Multi-Role RBAC & Audit Log**: Role `admin`, `resepsionis`, `housekeeping`, dan `pelanggan` disertai pencatatan aktivitas operasional (`/admin/audit-logs`).
 
-## Learning Laravel
+---
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework. You can also check out [Laravel Learn](https://laravel.com/learn), where you will be guided through building a modern Laravel application.
+## Tech Stack
+- **Backend**: PHP `^8.2`, Laravel `^12.0`
+- **Frontend**: Blade Templates, Bootstrap 5, Chart.js, Vite
+- **Database**: SQLite / MySQL / PostgreSQL (default lokal SQLite / Herd)
+- **Testing**: Pest PHP `^4.1`
 
-If you don't feel like reading, [Laracasts](https://laracasts.com) can help. Laracasts contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+---
 
-## Laravel Sponsors
+## Instalasi & Menjalankan Secara Lokal
 
-We would like to extend our thanks to the following sponsors for funding Laravel development. If you are interested in becoming a sponsor, please visit the [Laravel Partners program](https://partners.laravel.com).
+1. **Clone & masuk ke direktori project**
+   ```bash
+   git clone <repository-url>
+   cd Roomify
+   ```
 
-### Premium Partners
+2. **Install dependensi PHP & Frontend**
+   ```bash
+   composer install
+   npm install
+   ```
 
-- **[Vehikl](https://vehikl.com)**
-- **[Tighten Co.](https://tighten.co)**
-- **[Kirschbaum Development Group](https://kirschbaumdevelopment.com)**
-- **[64 Robots](https://64robots.com)**
-- **[Curotec](https://www.curotec.com/services/technologies/laravel)**
-- **[DevSquad](https://devsquad.com/hire-laravel-developers)**
-- **[Redberry](https://redberry.international/laravel-development)**
-- **[Active Logic](https://activelogic.com)**
+3. **Salin file environment & generate application key**
+   ```bash
+   cp .env.example .env
+   php artisan key:generate
+   ```
 
-## Contributing
+4. **Konfigurasi database & jalankan migrasi + seeder**
+   ```bash
+   php artisan migrate:fresh --seed
+   ```
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+5. **Jalankan server pengembangan**
+   ```bash
+   composer dev
+   # atau jalankan terpisah:
+   php artisan serve
+   npm run dev
+   ```
 
-## Code of Conduct
+### Akun Admin Default (Hasil Seeder)
+- **Email**: `hoshi1014@gmail.com`
+- **Password**: `123`
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+> **Catatan**: Segera ganti kredensial default sebelum digunakan di lingkungan staging/production.
 
-## Security Vulnerabilities
+---
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+## Konfigurasi Pembayaran (Simulasi & Midtrans)
 
-## License
+Atur variabel berikut di `.env`:
+```env
+PAYMENT_DRIVER=simulation      # simulation | midtrans
+PAYMENT_EXPIRY_MINUTES=10
+MIDTRANS_SERVER_KEY=
+MIDTRANS_CLIENT_KEY=
+MIDTRANS_IS_PRODUCTION=false
+```
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+- Pada mode `simulation`, tombol simulasi pembayaran QRIS tersedia di halaman pembayaran khusus untuk pemilik pesanan (dilindungi CSRF & otorisasi).
+- Pada mode `midtrans`, tombol simulasi otomatis dinonaktifkan (`403`) dan status pembayaran diterima melalui endpoint webhook `POST /webhooks/midtrans` dengan verifikasi signature SHA-512.
+
+---
+
+## Scheduler & Otomasi
+
+Roomify menyediakan Artisan command untuk membatalkan pesanan `pending` yang melewati batas waktu pembayaran secara otomatis:
+```bash
+php artisan bookings:cancel-expired
+```
+Untuk menjalankan scheduler secara berkala di lokal:
+```bash
+php artisan schedule:work
+```
+
+---
+
+## Menjalankan Pengujian (Pest)
+
+```bash
+php artisan test tests/Feature/BookingFlowTest.php tests/Feature/Phase2FeaturesTest.php
+```
+
+---
+
+## Dokumentasi Tambahan
+- [IMPROVEMENTS.md](IMPROVEMENTS.md) — Daftar lengkap perbaikan Tahap 1 & Tahap 2.
+- [COMPARISON.md](COMPARISON.md) — Perbandingan kondisi project sebelum vs sesudah improvement.
+- [ERD.md](ERD.md) — Entity Relationship Diagram (Mermaid) dan spesifikasi lengkap seluruh tabel database Roomify.

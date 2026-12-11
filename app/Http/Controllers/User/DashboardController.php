@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\User;
 
+use App\Enums\BookingStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Fasilitas;
 use App\Models\Kamar;
@@ -23,8 +24,10 @@ class DashboardController extends Controller
         $tipeKamarList = TipeKamar::all();
         $fasilitasList = Fasilitas::where('biaya_tambahan', '=', 0)->get();
 
-        // 2. Query Pencarian Kamar
-        $kamarsTersedia = Kamar::with(['tipeKamar.fasilitas'])
+        // 2. Query Pencarian Kamar (beserta galeri foto & agregasi ulasan)
+        $kamarsTersedia = Kamar::with([
+            'tipeKamar' => fn ($q) => $q->with(['fasilitas', 'fotos'])->withAvg('reviews', 'rating')->withCount('reviews'),
+        ])
             // Pastikan hanya menampilkan kamar yang statusnya 'Aktif' (bukan sedang maintenance)
             ->where('status_kamar', 1)
 
@@ -33,10 +36,9 @@ class DashboardController extends Controller
                 $checkIn  = $request->check_in;
                 $checkOut = $request->check_out;
 
-                // Cari kamar yang TIDAK memiliki pesanan yang bertabrakan di tanggal tersebut
+                // Cari kamar yang TIDAK memiliki pesanan aktif yang bertabrakan di tanggal tersebut
                 $query->whereDoesntHave('pemesanans', function (Builder $q) use ($checkIn, $checkOut) {
-                    $q->where('status_pemesanan', '!=', 'cancelled')
-                      ->where('status_pemesanan', '!=', 'checked_out') // Asumsi checked_out sudah kosong
+                    $q->whereIn('status_pemesanan', BookingStatus::blockingStatuses())
                       ->where(function (Builder $sub) use ($checkIn, $checkOut) {
                           // Logika Overlap: (StartA < EndB) && (EndA > StartB)
                           // Artinya: Waktu booking user (A) bertabrakan dengan booking database (B)

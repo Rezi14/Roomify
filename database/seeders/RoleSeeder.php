@@ -2,13 +2,11 @@
 
 namespace Database\Seeders;
 
-use Illuminate\Database\Console\Seeds\WithoutModelEvents;
+use App\Models\Role;
 use Illuminate\Database\Seeder;
-use App\Models\Role; 
 
 class RoleSeeder extends Seeder
 {
-    // Run the database seeds.
     public function run(): void
     {
         Role::firstOrCreate(
@@ -19,6 +17,16 @@ class RoleSeeder extends Seeder
         Role::firstOrCreate(
             ['nama_role' => 'pelanggan'],
             ['deskripsi' => 'Pengguna biasa yang dapat memesan kamar.']
+        );
+
+        Role::firstOrCreate(
+            ['nama_role' => 'resepsionis'],
+            ['deskripsi' => 'Staf resepsionis yang mengelola pemesanan, check-in, check-out, dan kalender okupansi.']
+        );
+
+        Role::firstOrCreate(
+            ['nama_role' => 'housekeeping'],
+            ['deskripsi' => 'Staf housekeeping yang memantau dan memperbarui status kesiapan kamar.']
         );
     }
 }

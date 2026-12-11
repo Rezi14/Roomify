@@ -20,38 +20,62 @@
 
         {{-- Kartu Selamat Datang --}}
         <div class="card p-4 mb-4 card-welcome w-100">
-            <div class="card-body">
-                <h2 class="card-title mb-3">Selamat Datang, Admin {{ Auth::user()->name }}!</h2>
-                <p class="card-text fs-5">Panel Kontrol Administrasi Hotel Roomify.</p>
+            <div class="card-body d-flex flex-wrap justify-content-between align-items-center gap-3">
+                <div>
+                    <h2 class="card-title mb-2">Selamat Datang, {{ Auth::user()->name }}!</h2>
+                    <p class="card-text fs-5 mb-0">Panel Kontrol Administrasi Hotel Roomify.</p>
+                </div>
+                @if (Auth::user()?->hasRole('admin'))
+                    <a href="{{ route('admin.laporan.export') }}" class="btn btn-success">
+                        <i class="fas fa-file-csv me-2"></i> Export Laporan CSV
+                    </a>
+                @endif
             </div>
         </div>
 
         {{-- Bagian Statistik Admin --}}
-        <div class="row g-4 mb-5 mx-0">
-            <div class="col-lg-4 col-md-6 col-12">
+        <div class="row g-4 mb-4 mx-0">
+            <div class="col-lg-3 col-md-6 col-12">
                 <div class="card card-admin-stats h-100">
                     <div class="card-body">
-                        <h3>Total Kamar</h3>
-                        <p>{{ $totalKamar ?? 'N/A' }}</p>
+                        <h5>Total Kamar</h5>
+                        <p class="fs-3 fw-bold mb-0">{{ $totalKamar ?? 0 }}</p>
                     </div>
                 </div>
             </div>
-            <div class="col-lg-4 col-md-6 col-12">
+            <div class="col-lg-3 col-md-6 col-12">
                 <div class="card card-admin-stats h-100">
                     <div class="card-body">
-                        <h3>Total Pemesanan</h3>
-                        <p>{{ $totalPemesanan ?? 'N/A' }}</p>
+                        <h5>Okupansi Hari Ini</h5>
+                        <p class="fs-3 fw-bold mb-0">{{ $occupancyRate ?? 0 }}%</p>
                     </div>
                 </div>
             </div>
-            <div class="col-lg-4 col-md-6 col-12">
+            <div class="col-lg-3 col-md-6 col-12">
                 <div class="card card-admin-stats h-100">
                     <div class="card-body">
-                        <h3>Total Pengguna</h3>
-                        <p>{{ $totalPengguna ?? 'N/A' }}</p>
+                        <h5>Pendapatan Bulan Ini</h5>
+                        <p class="fs-4 fw-bold mb-0">Rp {{ number_format($pendapatanBulanIni ?? 0, 0, ',', '.') }}</p>
                     </div>
                 </div>
             </div>
+            <div class="col-lg-3 col-md-6 col-12">
+                <div class="card card-admin-stats h-100">
+                    <div class="card-body">
+                        <h5>Pesan Belum Dibaca</h5>
+                        <p class="fs-3 fw-bold mb-0">{{ $unreadMessagesCount ?? 0 }}</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        {{-- Ringkasan Analitik Pendapatan 6 Bulan --}}
+        <div class="card p-4 shadow-sm w-100 mb-4">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h5 class="mb-0 fw-bold">Pendapatan 6 Bulan Terakhir</h5>
+                <span class="text-muted small">Total Keseluruhan: <strong>Rp {{ number_format($totalPendapatan ?? 0, 0, ',', '.') }}</strong></span>
+            </div>
+            <canvas id="revenueChart" height="90"></canvas>
         </div>
 
         {{-- Bagian Pelanggan Sedang Menginap --}}
@@ -134,4 +158,29 @@
             </div>
         </div>
     </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+    <script>
+        (function () {
+            const ctx = document.getElementById('revenueChart');
+            if (!ctx || typeof Chart === 'undefined') return;
+            new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: @json($monthlyRevenueLabels ?? []),
+                    datasets: [{
+                        label: 'Pendapatan (Rp)',
+                        data: @json($monthlyRevenueData ?? []),
+                        backgroundColor: 'rgba(13, 110, 253, 0.7)',
+                        borderRadius: 6
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    plugins: { legend: { display: false } },
+                    scales: { y: { beginAtZero: true } }
+                }
+            });
+        })();
+    </script>
 @endsection

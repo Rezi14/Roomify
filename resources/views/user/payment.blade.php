@@ -13,7 +13,10 @@
                     </div>
 
                     <div class="card-body text-center p-4">
-                        <h5 class="mb-3">Scan QRIS di bawah ini</h5>
+                        <h5 class="mb-2">Scan QRIS di bawah ini</h5>
+                        @if (isset($payment) && $payment->order_code)
+                            <p class="text-muted small mb-2">Kode Pembayaran: <strong>{{ $payment->order_code }}</strong></p>
+                        @endif
                         <h3 class="text-primary fw-bold">Rp {{ number_format($pemesanan->total_harga, 0, ',', '.') }}</h3>
 
                         {{-- Gambar QRIS --}}
@@ -36,13 +39,17 @@
                                 Batalkan Pesanan Sekarang
                             </button>
                         </form>
-                        <div class="mt-4 p-3 bg-warning bg-opacity-10 rounded border border-warning">
-                            <small class="fw-bold d-block mb-2">🔧 Area Simulasi (Developer)</small>
-                            <a href="{{ route('simulation.qr.scan', $pemesanan->id_pemesanan) }}"
-                                class="btn btn-sm btn-primary">
-                                <i class="bi bi-qr-code-scan"></i> Simulasi Scan QR Berhasil
-                            </a>
-                        </div>
+                        @if (config('payment.driver', 'simulation') === 'simulation')
+                            <div class="mt-4 p-3 bg-warning bg-opacity-10 rounded border border-warning">
+                                <small class="fw-bold d-block mb-2">🔧 Area Simulasi (Developer)</small>
+                                <form action="{{ route('simulation.qr.scan', $pemesanan->id_pemesanan) }}" method="POST">
+                                    @csrf
+                                    <button type="submit" class="btn btn-sm btn-primary">
+                                        <i class="bi bi-qr-code-scan"></i> Simulasi Scan QR Berhasil
+                                    </button>
+                                </form>
+                            </div>
+                        @endif
                     </div>
                 </div>
             </div>

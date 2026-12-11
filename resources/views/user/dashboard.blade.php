@@ -240,9 +240,18 @@
                                     {{ $kamar->tipeKamar->nama_tipe_kamar }}
                                 </span>
 
-                                <h3 class="card-title fs-4 fw-bold text-dark mb-2">
+                                <h3 class="card-title fs-4 fw-bold text-dark mb-1">
                                     Kamar No: {{ $kamar->nomor_kamar }}
                                 </h3>
+
+                                @if (($kamar->tipeKamar->reviews_count ?? 0) > 0)
+                                    <div class="mb-2 small">
+                                        <span class="badge bg-warning text-dark">
+                                            ★ {{ number_format((float) $kamar->tipeKamar->reviews_avg_rating, 1) }}
+                                        </span>
+                                        <span class="text-muted ms-1">({{ $kamar->tipeKamar->reviews_count }} ulasan)</span>
+                                    </div>
+                                @endif
 
                                 <p class="text-muted mb-3" style="font-size: 0.95rem;">
                                     {{ Str::limit($kamar->tipeKamar->deskripsi, 80) }}

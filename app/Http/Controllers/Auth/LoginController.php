@@ -32,8 +32,8 @@ class LoginController extends Controller
 
             $user = Auth::user();
 
-            // Mengecek role admin dengan nama role yang konsisten
-            if ($user->hasRole('admin')) {
+            // Mengecek role operasional (admin / resepsionis)
+            if ($user->hasRole('admin') || $user->hasRole('resepsionis')) {
                 return redirect()->intended(route('admin.dashboard'))
                     ->with('success', 'Selamat datang, Roomify!');
             }

@@ -4,25 +4,37 @@ namespace App\Http\Middleware;
 
 use Closure;
 use Illuminate\Http\Request;
-use Symfony\Component\HttpFoundation\Response;
 use Illuminate\Support\Facades\Auth;
+use Symfony\Component\HttpFoundation\Response;
 
 class RoleMiddleware
 {
-    // Handle an incoming request.
-    public function handle(Request $request, Closure $next, $role): Response
+    /**
+     * Mendukung satu atau beberapa role sekaligus, misal: RoleMiddleware::class . ':admin,resepsionis'
+     */
+    public function handle(Request $request, Closure $next, string ...$roles): Response
     {
-        // Mngecek apakah user login
-        if (!Auth::check()) {
+        if (! Auth::check()) {
             return redirect()->route('login');
         }
 
-        // Mengecek apakah role user sesuai dengan parameter route
-        // Menggunakan fungsi hasRole() yang sudah ada di model User
-        if (!$request->user()->hasRole($role)) {
-            abort(403, 'Anda tidak memiliki akses ke halaman ini.');
+        $allowedRoles = [];
+        foreach ($roles as $roleGroup) {
+            foreach (explode('|', str_replace(',', '|', $roleGroup)) as $r) {
+                $r = trim($r);
+                if ($r !== '') {
+                    $allowedRoles[] = $r;
+                }
+            }
         }
 
-        return $next($request);
+        $user = $request->user();
+        foreach ($allowedRoles as $role) {
+            if ($user->hasRole($role)) {
+                return $next($request);
+            }
+        }
+
+        abort(403, 'Anda tidak memiliki akses ke halaman ini.');
     }
 }

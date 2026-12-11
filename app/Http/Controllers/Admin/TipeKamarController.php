@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\TipeKamar;
+use App\Models\TipeKamarFoto;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\File;
@@ -36,6 +37,8 @@ class TipeKamarController extends Controller
             'kapasitas' => ['required', 'integer', 'min:1'],
             'deskripsi' => ['nullable', 'string'],
             'foto' => ['nullable', 'image', 'mimes:jpeg,png,jpg,gif,svg', 'max:2048'],
+            'fotos' => ['nullable', 'array'],
+            'fotos.*' => ['image', 'mimes:jpeg,png,jpg,gif,svg', 'max:2048'],
         ]);
 
         // Logika Upload Gambar
@@ -49,10 +52,21 @@ class TipeKamarController extends Controller
         }
 
         // Menghapus key foto karena kita menyimpan foto_url di database
-        unset($validatedData['foto']);
+        unset($validatedData['foto'], $validatedData['fotos']);
 
         // Menyimpan ke Database
-        TipeKamar::create($validatedData);
+        $tipeKamar = TipeKamar::create($validatedData);
+
+        if ($request->hasFile('fotos')) {
+            foreach ($request->file('fotos') as $index => $galleryImage) {
+                $name = time() . '_' . $index . '_' . $galleryImage->getClientOriginalName();
+                $galleryImage->move(public_path('img'), $name);
+                $tipeKamar->fotos()->create([
+                    'foto_url' => '/img/' . $name,
+                    'urutan' => $index,
+                ]);
+            }
+        }
 
         return redirect()->route('admin.tipe_kamars.index')
             ->with('success', 'Tipe kamar berhasil ditambahkan!');
@@ -79,6 +93,8 @@ class TipeKamarController extends Controller
             'kapasitas' => ['required', 'integer', 'min:1'],
             'deskripsi' => ['nullable', 'string'],
             'foto' => ['nullable', 'image', 'mimes:jpeg,png,jpg,gif,svg', 'max:2048'],
+            'fotos' => ['nullable', 'array'],
+            'fotos.*' => ['image', 'mimes:jpeg,png,jpg,gif,svg', 'max:2048'],
         ]);
 
         // Logika Upload Gambar (Update)
@@ -97,10 +113,22 @@ class TipeKamarController extends Controller
         }
 
         // Menghapus key foto dari array validated agar tidak error saat update (karena kolom foto tidak ada di DB)
-        unset($validatedData['foto']);
+        unset($validatedData['foto'], $validatedData['fotos']);
 
         // Update Database
         $tipeKamar->update($validatedData);
+
+        if ($request->hasFile('fotos')) {
+            $startOrder = (int) $tipeKamar->fotos()->max('urutan') + 1;
+            foreach ($request->file('fotos') as $index => $galleryImage) {
+                $name = time() . '_' . ($startOrder + $index) . '_' . $galleryImage->getClientOriginalName();
+                $galleryImage->move(public_path('img'), $name);
+                $tipeKamar->fotos()->create([
+                    'foto_url' => '/img/' . $name,
+                    'urutan' => $startOrder + $index,
+                ]);
+            }
+        }
 
         return redirect()->route('admin.tipe_kamars.index')
             ->with('success', 'Tipe kamar berhasil diperbarui!');
@@ -125,5 +153,17 @@ class TipeKamarController extends Controller
 
         return redirect()->route('admin.tipe_kamars.index')
             ->with('success', 'Tipe kamar berhasil dihapus!');
+    }
+
+    // Menghapus satu foto galeri milik tipe kamar.
+    public function destroyFoto(TipeKamarFoto $foto): RedirectResponse
+    {
+        if ($foto->foto_url && File::exists(public_path($foto->foto_url))) {
+            File::delete(public_path($foto->foto_url));
+        }
+
+        $foto->delete();
+
+        return back()->with('success', 'Foto galeri berhasil dihapus.');
     }
 }

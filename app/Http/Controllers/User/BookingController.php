@@ -2,10 +2,15 @@
 
 namespace App\Http\Controllers\User;
 
+use App\Enums\BookingStatus;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\StoreBookingRequest;
 use App\Models\Fasilitas;
 use App\Models\Kamar;
 use App\Models\Pemesanan;
+use App\Models\Review;
+use App\Services\BookingService;
+use App\Services\PaymentService;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -14,165 +19,154 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 
-/**
- * @method void middleware(string|array $middleware, array $options = [])
- */
 class BookingController extends Controller
 {
-    // public function __construct()
-    // {
-    //     $this->middleware('auth');
-    // }
+    public function __construct(
+        private readonly BookingService $bookingService,
+        private readonly PaymentService $paymentService
+    ) {}
 
     public function showBookingForm(Kamar $kamar): View|RedirectResponse
     {
-        // Cek pending booking
         $pendingBooking = Pemesanan::where('user_id', Auth::id())
-            ->where('status_pemesanan', 'pending')
+            ->where('status_pemesanan', BookingStatus::PENDING->value)
             ->first();
 
-        if ($pendingBooking) {
+        if ($pendingBooking && ! $pendingBooking->checkAndCancelIfExpired()) {
             return redirect()->route('booking.payment', $pendingBooking->id_pemesanan)
                 ->with('error', 'Anda masih memiliki pesanan yang belum diselesaikan.');
         }
 
-        $kamar->load('tipeKamar');
+        if (! $kamar->status_kamar) {
+            return redirect()->route('dashboard')
+                ->with('error', 'Kamar yang dipilih sedang tidak tersedia.');
+        }
+
+        $kamar->load(['tipeKamar.fotos', 'tipeKamar.reviews.user']);
         $maxTamu = $kamar->tipeKamar->kapasitas;
         $fasilitasTersedia = Fasilitas::where('biaya_tambahan', '>', 0)->get();
 
         return view('user.booking', compact('kamar', 'fasilitasTersedia', 'maxTamu'));
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(StoreBookingRequest $request): RedirectResponse
     {
-        // Cek pending booking
         $pendingBooking = Pemesanan::where('user_id', Auth::id())
-            ->where('status_pemesanan', 'pending')
+            ->where('status_pemesanan', BookingStatus::PENDING->value)
             ->first();
 
-        if ($pendingBooking) {
+        if ($pendingBooking && ! $pendingBooking->checkAndCancelIfExpired()) {
             return redirect()->route('booking.payment', $pendingBooking->id_pemesanan)
                 ->with('error', 'Selesaikan pembayaran transaksi sebelumnya.');
         }
 
-        $request->validate([
-            'kamar_id'       => ['required', 'exists:kamars,id_kamar'],
-            'check_in_date'  => ['required', 'date', 'after_or_equal:today'],
-            'check_out_date' => ['required', 'date', 'after:check_in_date'],
-            'jumlah_tamu'    => ['required', 'integer', 'min:1'],
-            'fasilitas_ids'  => ['nullable', 'array'],
-        ]);
-
-        $checkIn  = $request->check_in_date;
-        $checkOut = $request->check_out_date;
+        $checkIn = (string) $request->input('check_in_date');
+        $checkOut = (string) $request->input('check_out_date');
+        $voucherCode = $request->filled('voucher_code') ? trim((string) $request->input('voucher_code')) : null;
 
         try {
-            return DB::transaction(function () use ($request, $checkIn, $checkOut) {
-                // (Validasi overlap tanggal TETAP SAMA)
-                $isBooked = Pemesanan::where('kamar_id', $request->kamar_id)
-                    ->where('status_pemesanan', '!=', 'cancelled')
-                    ->where('status_pemesanan', '!=', 'checked_out')
-                    ->where(function ($query) use ($checkIn, $checkOut) {
-                        $query->where(function ($q) use ($checkIn, $checkOut) {
-                            $q->where('check_in_date', '<', $checkOut)
-                              ->where('check_out_date', '>', $checkIn);
-                        });
-                    })
-                    ->lockForUpdate()
-                    ->exists();
+            return DB::transaction(function () use ($request, $checkIn, $checkOut, $voucherCode) {
+                $kamarId = (int) $request->input('kamar_id');
 
-                if ($isBooked) {
-                    return back()->with('error', 'Maaf, kamar tidak tersedia pada tanggal yang dipilih.');
+                $isAvailable = $this->bookingService->isRoomAvailable(
+                    kamarId: $kamarId,
+                    checkIn: $checkIn,
+                    checkOut: $checkOut,
+                    lockForUpdate: true
+                );
+
+                if (! $isAvailable) {
+                    return back()
+                        ->with('error', 'Maaf, kamar tidak tersedia pada tanggal yang dipilih.')
+                        ->withInput();
                 }
 
-                $kamar = Kamar::with('tipeKamar')->findOrFail($request->kamar_id);
+                $kamar = Kamar::with('tipeKamar')->findOrFail($kamarId);
+                $pricing = $this->bookingService->calculatePricing(
+                    kamar: $kamar,
+                    checkIn: $checkIn,
+                    checkOut: $checkOut,
+                    fasilitasIds: $request->input('fasilitas_ids', []),
+                    fasilitasQty: $request->input('fasilitas_qty', []),
+                    voucherCode: $voucherCode
+                );
 
-                // Validasi Tanggal & Durasi
-                $in     = Carbon::parse($checkIn)->startOfDay();
-                $out    = Carbon::parse($checkOut)->startOfDay();
-                $durasi = $in->diffInDays($out);
-
-                $totalHarga = $kamar->tipeKamar->harga_per_malam * $durasi;
-
-                // Menyiapkan data fasilitas untuk pivot (agar harga tersimpan)
-                $fasilitasData = [];
-                if ($request->has('fasilitas_ids')) {
-                    $fasilitas = Fasilitas::whereIn('id_fasilitas', $request->fasilitas_ids)->get();
-
-                    foreach ($fasilitas as $f) {
-                        $totalHarga += $f->biaya_tambahan;
-
-                        // Menyiapkan array untuk attach() berisi harga saat ini
-                        $fasilitasData[$f->id_fasilitas] = [
-                            'jumlah' => 1,
-                            'total_harga_fasilitas' => $f->biaya_tambahan
-                        ];
-                    }
+                if ($voucherCode !== null && $pricing['voucher'] === null) {
+                    return back()
+                        ->withErrors(['voucher_code' => 'Kode voucher tidak valid, sudah habis, atau tidak memenuhi minimal transaksi.'])
+                        ->withInput();
                 }
 
                 $pemesanan = Pemesanan::create([
-                    'user_id'          => Auth::id(),
-                    'kamar_id'         => $kamar->id_kamar,
-                    'check_in_date'    => $checkIn,
-                    'check_out_date'   => $checkOut,
-                    'jumlah_tamu'      => $request->jumlah_tamu,
-                    'total_harga'      => $totalHarga,
-                    'status_pemesanan' => 'pending',
+                    'user_id' => Auth::id(),
+                    'kamar_id' => $kamar->id_kamar,
+                    'voucher_id' => $pricing['voucher']?->id_voucher,
+                    'check_in_date' => $checkIn,
+                    'check_out_date' => $checkOut,
+                    'jumlah_tamu' => (int) $request->input('jumlah_tamu'),
+                    'total_harga' => $pricing['total_harga'],
+                    'diskon' => $pricing['diskon'],
+                    'status_pemesanan' => BookingStatus::PENDING->value,
                 ]);
 
-                // Attach dengan data pivot
-                if (!empty($fasilitasData)) {
-                    $pemesanan->fasilitas()->attach($fasilitasData);
+                if ($pricing['voucher'] !== null) {
+                    $pricing['voucher']->increment('terpakai');
                 }
+
+                if (! empty($pricing['fasilitas_pivot'])) {
+                    $pemesanan->fasilitas()->attach($pricing['fasilitas_pivot']);
+                }
+
+                $this->paymentService->createForBooking($pemesanan);
 
                 return redirect()->route('booking.payment', $pemesanan->id_pemesanan)
                     ->with('success', 'Pesanan berhasil dibuat! Silakan bayar.');
             });
-
-        } catch (\Exception $e) {
-            return back()->with('error', 'Terjadi kesalahan: ' . $e->getMessage());
+        } catch (\Throwable $e) {
+            return back()->with('error', 'Terjadi kesalahan: ' . $e->getMessage())->withInput();
         }
     }
 
     public function showPayment($id): View|RedirectResponse
     {
-        $pemesanan = Pemesanan::with(['kamar.tipeKamar'])->findOrFail($id);
+        $pemesanan = Pemesanan::with(['kamar.tipeKamar', 'latestPayment', 'voucher'])->findOrFail($id);
 
         if ($pemesanan->user_id !== Auth::id()) {
             abort(403);
         }
 
-        // Jika sudah tidak pending, lempar ke dashboard
-        if ($pemesanan->status_pemesanan !== 'pending') {
+        if ($pemesanan->status_pemesanan !== BookingStatus::PENDING->value) {
             return redirect()->route('dashboard');
         }
 
-        // Menggunakan Method Model untuk Cek Expired
         if ($pemesanan->checkAndCancelIfExpired()) {
             return redirect()->route('dashboard')->with('error', 'Waktu pembayaran telah habis.');
         }
 
-        // Menghitung sisa waktu untuk tampilan view
-        $waktuDibuat = Carbon::parse($pemesanan->created_at);
-        $batasWaktu  = $waktuDibuat->addMinutes(10);
+        $payment = $this->paymentService->getOrCreatePendingPayment($pemesanan);
+        $expiryMinutes = (int) config('payment.expiry_minutes', 10);
+        $batasWaktu = $payment->expired_at ?? Carbon::parse($pemesanan->created_at)->addMinutes($expiryMinutes);
 
-        return view('user.payment', compact('pemesanan', 'batasWaktu'));
+        return view('user.payment', compact('pemesanan', 'payment', 'batasWaktu'));
     }
 
     public function checkPaymentStatus($id): JsonResponse
     {
         $pemesanan = Pemesanan::findOrFail($id);
 
-        if ($pemesanan->status_pemesanan == 'confirmed') {
+        if ($pemesanan->user_id !== Auth::id()) {
+            abort(403);
+        }
+
+        if ($pemesanan->status_pemesanan === BookingStatus::CONFIRMED->value) {
             return response()->json(['status' => 'success']);
         }
 
-        // Menggunakan Method Model untuk Cek Expired
         if ($pemesanan->checkAndCancelIfExpired()) {
             return response()->json(['status' => 'expired']);
         }
 
-        if ($pemesanan->status_pemesanan == 'cancelled') {
+        if ($pemesanan->status_pemesanan === BookingStatus::CANCELLED->value) {
             return response()->json(['status' => 'expired']);
         }
 
@@ -183,8 +177,12 @@ class BookingController extends Controller
     {
         $pemesanan = Pemesanan::findOrFail($id);
 
-        if ($pemesanan->user_id == Auth::id() && $pemesanan->status_pemesanan == 'pending') {
-            $pemesanan->update(['status_pemesanan' => 'cancelled']);
+        if ($pemesanan->user_id !== Auth::id()) {
+            abort(403);
+        }
+
+        if ($pemesanan->status_pemesanan === BookingStatus::PENDING->value) {
+            $this->paymentService->cancelPayment($pemesanan);
             return redirect()->route('dashboard')->with('success', 'Pesanan dibatalkan.');
         }
 
@@ -193,7 +191,8 @@ class BookingController extends Controller
 
     public function detail($id): View
     {
-        $pemesanan = Pemesanan::with(['kamar.tipeKamar', 'user', 'fasilitas'])->findOrFail($id);
+        $pemesanan = Pemesanan::with(['kamar.tipeKamar.fasilitas', 'user', 'fasilitas', 'latestPayment', 'voucher', 'review'])
+            ->findOrFail($id);
 
         if (Auth::id() !== $pemesanan->user_id) {
             abort(403, 'ANDA TIDAK MEMILIKI AKSES KE HALAMAN INI.');
@@ -202,16 +201,71 @@ class BookingController extends Controller
         return view('user.pages.order-detail', compact('pemesanan'));
     }
 
-    public function simulatePaymentSuccess($id): RedirectResponse
+    public function invoice($id): View
     {
-        $pemesanan = Pemesanan::with('kamar')->findOrFail($id);
+        $pemesanan = Pemesanan::with(['kamar.tipeKamar', 'user', 'fasilitas', 'latestPayment', 'voucher'])
+            ->findOrFail($id);
 
-        if ($pemesanan->status_pemesanan == 'pending') {
-            $pemesanan->update(['status_pemesanan' => 'confirmed']);
-            return redirect()->route('dashboard')->with('success', 'Pembayaran Berhasil! Kamar Berhasil Dipesan.');
+        if (Auth::id() !== $pemesanan->user_id && ! Auth::user()?->hasRole('admin') && ! Auth::user()?->hasRole('resepsionis')) {
+            abort(403, 'ANDA TIDAK MEMILIKI AKSES KE INVOICE INI.');
         }
 
-        // Return Redirect Flash Message, bukan string
+        return view('user.pages.invoice', compact('pemesanan'));
+    }
+
+    public function storeReview(Request $request, $id): RedirectResponse
+    {
+        $pemesanan = Pemesanan::with(['kamar', 'review'])->findOrFail($id);
+
+        if ($pemesanan->user_id !== Auth::id()) {
+            abort(403);
+        }
+
+        if (! in_array($pemesanan->status_pemesanan, [BookingStatus::PAID->value, BookingStatus::CHECKED_OUT->value], true)) {
+            return back()->with('error', 'Ulasan hanya dapat diberikan setelah masa inap selesai.');
+        }
+
+        if ($pemesanan->review) {
+            return back()->with('error', 'Anda sudah memberikan ulasan untuk pesanan ini.');
+        }
+
+        $validated = $request->validate([
+            'rating' => ['required', 'integer', 'min:1', 'max:5'],
+            'komentar' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        Review::create([
+            'user_id' => Auth::id(),
+            'id_pemesanan' => $pemesanan->id_pemesanan,
+            'id_tipe_kamar' => $pemesanan->kamar->id_tipe_kamar,
+            'rating' => (int) $validated['rating'],
+            'komentar' => $validated['komentar'] ?? null,
+        ]);
+
+        return back()->with('success', 'Terima kasih! Ulasan Anda berhasil dikirim.');
+    }
+
+    public function simulatePaymentSuccess($id): RedirectResponse
+    {
+        abort_unless(config('payment.driver', 'simulation') === 'simulation', 403, 'Mode simulasi pembayaran tidak aktif.');
+
+        $pemesanan = Pemesanan::with(['kamar', 'user'])->findOrFail($id);
+
+        if ($pemesanan->user_id !== Auth::id()) {
+            abort(403);
+        }
+
+        if ($pemesanan->checkAndCancelIfExpired()) {
+            return redirect()->route('dashboard')->with('error', 'Waktu pembayaran telah habis.');
+        }
+
+        if ($pemesanan->status_pemesanan === BookingStatus::PENDING->value) {
+            $this->paymentService->markAsPaid($pemesanan, ['simulated_by_user_id' => Auth::id()]);
+
+            return redirect()->route('dashboard')
+                ->with('success', 'Pembayaran Berhasil! Kamar Berhasil Dipesan.');
+        }
+
         return redirect()->route('dashboard')
             ->with('error', 'Pesanan tidak valid atau sudah diproses sebelumnya.');
     }

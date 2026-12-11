@@ -75,10 +75,36 @@
                         <div class="form-text">Format: JPG, JPEG, PNG. Maksimal 2MB.</div>
                     </div>
 
+                    {{-- Input Upload Galeri Multi-Foto --}}
+                    <div class="mb-3">
+                        <label for="fotos" class="form-label">Tambah Galeri Foto (Opsional)</label>
+                        <input type="file" class="form-control" id="fotos" name="fotos[]" accept="image/*" multiple>
+                        <div class="form-text">Pilih satu atau lebih foto tambahan untuk galeri tipe kamar ini.</div>
+                    </div>
+
                     <button type="submit" class="btn btn-primary">
                         <i class="fas fa-save me-1"></i> Perbarui Tipe Kamar
                     </button>
                 </form>
+
+                @if ($tipeKamar->fotos && $tipeKamar->fotos->isNotEmpty())
+                    <hr class="my-4">
+                    <h6 class="fw-bold mb-3">Galeri Foto Saat Ini</h6>
+                    <div class="row g-3">
+                        @foreach ($tipeKamar->fotos as $galeri)
+                            <div class="col-6 col-md-3 text-center">
+                                <img src="{{ asset($galeri->foto_url) }}" alt="Galeri" class="img-thumbnail mb-2"
+                                    style="height: 120px; width: 100%; object-fit: cover;">
+                                <form action="{{ route('admin.tipe_kamars.fotos.destroy', $galeri->id_foto) }}" method="POST"
+                                    onsubmit="return confirm('Hapus foto galeri ini?');">
+                                    @csrf
+                                    @method('DELETE')
+                                    <button type="submit" class="btn btn-sm btn-outline-danger w-100">Hapus</button>
+                                </form>
+                            </div>
+                        @endforeach
+                    </div>
+                @endif
             </div>
         </div>
     </div>

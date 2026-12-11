@@ -90,6 +90,11 @@
                         </tbody>
                     </table>
                 </div>
+                @if (method_exists($riwayatPemesanan, 'links'))
+                    <div class="mt-3 d-flex justify-content-end">
+                        {{ $riwayatPemesanan->links('pagination::bootstrap-5') }}
+                    </div>
+                @endif
             </div>
         </div>
     </div>

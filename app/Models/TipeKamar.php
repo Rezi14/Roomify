@@ -41,4 +41,16 @@ class TipeKamar extends Model
         return $this->belongsToMany(Fasilitas::class, 'tipe_kamar_fasilitas', 'id_tipe_kamar', 'id_fasilitas')
             ->withTimestamps();
     }
+
+    // Relasi ke Galeri Multi-Foto.
+    public function fotos(): HasMany
+    {
+        return $this->hasMany(TipeKamarFoto::class, 'id_tipe_kamar', 'id_tipe_kamar')->orderBy('urutan');
+    }
+
+    // Relasi ke Ulasan & Rating.
+    public function reviews(): HasMany
+    {
+        return $this->hasMany(Review::class, 'id_tipe_kamar', 'id_tipe_kamar')->latest();
+    }
 }

@@ -84,17 +84,36 @@
                             <h6 class="fw-bold mt-4 mb-2">Fasilitas Tambahan (Opsional)</h6>
 
                             @foreach ($fasilitasTersedia as $fs)
-                                <div class="d-flex justify-content-between mb-2">
+                                <div class="d-flex justify-content-between align-items-center mb-2 gap-2">
                                     <div>
-                                        <input type="checkbox" name="fasilitas_ids[]" value="{{ $fs->id_fasilitas }}">
+                                        <input type="checkbox" name="fasilitas_ids[]" value="{{ $fs->id_fasilitas }}"
+                                            @checked(in_array($fs->id_fasilitas, old('fasilitas_ids', [])))>
                                         {{ $fs->nama_fasilitas }}
                                     </div>
-                                    <span class="text-primary fw-bold">
-                                        + Rp {{ number_format($fs->biaya_tambahan, 0, ',', '.') }}
-                                    </span>
+                                    <div class="d-flex align-items-center gap-2">
+                                        <input type="number"
+                                            class="form-control form-control-sm qtyFasilitas"
+                                            name="fasilitas_qty[{{ $fs->id_fasilitas }}]"
+                                            data-id="{{ $fs->id_fasilitas }}"
+                                            value="{{ old('fasilitas_qty.' . $fs->id_fasilitas, 1) }}"
+                                            min="1" max="20" style="width: 68px;" title="Jumlah">
+                                        <span class="text-primary fw-bold text-nowrap">
+                                            + Rp {{ number_format($fs->biaya_tambahan, 0, ',', '.') }}
+                                        </span>
+                                    </div>
                                 </div>
                             @endforeach
                         @endif
+
+                        <div class="mt-4">
+                            <label class="form-label fw-bold">Kode Voucher / Promo (Opsional)</label>
+                            <input type="text" class="form-control @error('voucher_code') is-invalid @enderror"
+                                name="voucher_code" value="{{ old('voucher_code') }}"
+                                placeholder="Masukkan kode promo (misal: HEMAT10)">
+                            @error('voucher_code')
+                                <div class="invalid-feedback">{{ $message }}</div>
+                            @enderror
+                        </div>
 
                         <hr class="my-4">
 

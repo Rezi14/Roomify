@@ -29,6 +29,27 @@
         {{-- Tabel Daftar Pemesanan --}}
         <div class="card p-4 shadow-sm">
             <div class="card-body">
+                <form method="GET" action="{{ route('admin.pemesanans.index') }}" class="row g-2 mb-3">
+                    <div class="col-md-5">
+                        <input type="text" name="search" class="form-control form-control-sm"
+                            placeholder="Cari ID, nama/email pelanggan, atau nomor kamar..."
+                            value="{{ $search ?? '' }}">
+                    </div>
+                    <div class="col-md-3">
+                        <select name="status" class="form-select form-select-sm">
+                            <option value="">Semua Status</option>
+                            @foreach (\App\Enums\BookingStatus::cases() as $st)
+                                <option value="{{ $st->value }}" @selected(($status ?? '') === $st->value)>
+                                    {{ $st->label() }}
+                                </option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div class="col-md-4 d-flex gap-2">
+                        <button type="submit" class="btn btn-sm btn-primary">Filter</button>
+                        <a href="{{ route('admin.pemesanans.index') }}" class="btn btn-sm btn-outline-secondary">Reset</a>
+                    </div>
+                </form>
                 <div class="table-responsive">
                     <table class="table table-hover table-striped align-middle">
                         <thead>
@@ -91,6 +112,11 @@
                         </tbody>
                     </table>
                 </div>
+                @if (method_exists($pemesanans, 'links'))
+                    <div class="mt-3 d-flex justify-content-end">
+                        {{ $pemesanans->links('pagination::bootstrap-5') }}
+                    </div>
+                @endif
             </div>
         </div>
     </div>
